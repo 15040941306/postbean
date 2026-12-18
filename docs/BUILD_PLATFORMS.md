@@ -6,12 +6,12 @@ Postbean supports **macOS**, **Windows (x64 / AMD64)**, and **Linux (x64 / AMD64
 
 Push a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) or trigger `.github/workflows/release.yml` manually via **Actions → Run workflow**. It builds native artifacts for every target in parallel:
 
-| Platform | Architecture | Output Formats |
+| Platform | Architectures | Output Formats |
 |---|---|---|
-| **Windows** | `x86_64` (AMD64 / x64) | NSIS `.exe` installer, `.msi` installer |
-| **Linux (Debian / Ubuntu)** | `x86_64` (AMD64 / x64) | `.deb`, `.AppImage` |
-| **Linux (Fedora / RHEL)** | `x86_64` (AMD64 / x64) | `.rpm` |
-| **Linux (Arch Linux)** | `x86_64` (AMD64 / x64) | `.pkg.tar.zst` (via `packaging/arch/PKGBUILD`) |
+| **Windows** | `x86_64` (AMD64) & `aarch64` (ARM64) | NSIS `.exe` installer, `.msi` installer |
+| **Linux (Debian / Ubuntu)** | `x86_64` (AMD64) & `aarch64` (ARM64) | `.deb`, `.AppImage` |
+| **Linux (Fedora / RHEL)** | `x86_64` (AMD64) & `aarch64` (ARM64) | `.rpm` |
+| **Linux (Arch Linux)** | `x86_64` (AMD64) & `aarch64` (ARM64) | `.pkg.tar.zst` (via `packaging/arch/PKGBUILD`) |
 | **macOS** | `aarch64` (Apple Silicon) & `x86_64` (Intel) | `.app`, `.dmg` |
 
 ---
