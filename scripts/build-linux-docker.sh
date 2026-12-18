@@ -59,6 +59,7 @@ build_for_arch() {
       -v "$REPO_ROOT":/workspace -w /workspace \
       "$arch_img" bash -lc "
         set -euo pipefail
+        grep -q '^DisableSandbox' /etc/pacman.conf || sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
         pacman -Syu --noconfirm --needed base-devel git rust cargo nodejs npm pkgconf \
           webkit2gtk-4.1 gtk3 libayatana-appindicator openssl
         id -u builder >/dev/null 2>&1 || useradd -m builder
