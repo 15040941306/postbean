@@ -156,12 +156,8 @@ jobs:
           path: packaging/arch/*.pkg.tar.zst
 
   build-macos:
-    name: macOS (${{ matrix.target }})
+    name: macOS (aarch64)
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -170,26 +166,25 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
       - run: npm ci
       - name: Build macOS .app and .dmg
         run: |
-          npm run tauri build -- --target ${{ matrix.target }} --bundles app
+          npm run tauri build -- --target aarch64-apple-darwin --bundles app
           STAGE=$(mktemp -d)
-          cp -R "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Postbean.app" "$STAGE/"
+          cp -R "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Postbean.app" "$STAGE/"
           ln -s /Applications "$STAGE/Applications"
-          mkdir -p "src-tauri/target/${{ matrix.target }}/release/bundle/dmg"
-          ARCH_LABEL=$([ "${{ matrix.target }}" = "aarch64-apple-darwin" ] && echo "aarch64" || echo "x64")
+          mkdir -p "src-tauri/target/aarch64-apple-darwin/release/bundle/dmg"
           hdiutil create -volname "Postbean" -srcfolder "$STAGE" -ov -format UDZO \
-            "src-tauri/target/${{ matrix.target }}/release/bundle/dmg/Postbean_${ARCH_LABEL}.dmg"
+            "src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/Postbean_aarch64.dmg"
           rm -rf "$STAGE"
       - uses: actions/upload-artifact@v4
         with:
-          name: postbean-macos-${{ matrix.target }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          name: postbean-macos-aarch64
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
 
   publish-release:
     name: Publish GitHub Release

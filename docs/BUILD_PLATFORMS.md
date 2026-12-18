@@ -12,7 +12,7 @@ Push a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) or trigger 
 | **Linux (Debian / Ubuntu)** | `x86_64` (AMD64) & `aarch64` (ARM64) | `.deb`, `.AppImage` |
 | **Linux (Fedora / RHEL)** | `x86_64` (AMD64) & `aarch64` (ARM64) | `.rpm` |
 | **Linux (Arch Linux)** | `x86_64` (AMD64) & `aarch64` (ARM64) | `.pkg.tar.zst` (via `packaging/arch/PKGBUILD`) |
-| **macOS** | `aarch64` (Apple Silicon) & `x86_64` (Intel) | `.app`, `.dmg` |
+| **macOS** | `aarch64` (Apple Silicon) | `.app`, `.dmg` |
 
 ---
 
