@@ -1,0 +1,15 @@
+# Node / Frontend
+node_modules/
+dist/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+dist-packages/
+
+# Craft Anything local project cache
+.craft/
+
+# OS files
+.DS_Store
+Thumbs.db

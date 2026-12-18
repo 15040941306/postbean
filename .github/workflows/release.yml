@@ -1,0 +1,185 @@
+name: Build & Release Multi-Platform (macOS, Windows x64, Linux Debian/Fedora/Arch)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-x64:
+    name: Windows (x64 / AMD64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis,msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postbean-windows-x64
+          path: |
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
+
+  build-linux-debian-x64:
+    name: Linux Debian / Ubuntu (x64 / AMD64 - .deb & .AppImage)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install Debian/Ubuntu Tauri 2 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            build-essential \
+            libssl-dev \
+            libgtk-3-dev
+      - run: npm ci
+      - run: npm run tauri build -- --target x86_64-unknown-linux-gnu --bundles deb,appimage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postbean-linux-debian-x64
+          path: |
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+
+  build-linux-fedora-x64:
+    name: Linux Fedora (x64 / AMD64 - .rpm)
+    runs-on: ubuntu-24.04
+    container:
+      image: fedora:41
+    steps:
+      - name: Install Fedora Tauri 2 & RPM build tools
+        run: |
+          dnf install -y \
+            git curl gcc gcc-c++ make pkgconfig \
+            nodejs npm \
+            webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel \
+            librsvg2-devel openssl-devel rpm-build
+          curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run tauri build -- --target x86_64-unknown-linux-gnu --bundles rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postbean-linux-fedora-x64
+          path: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/*.rpm
+
+  build-linux-arch-x64:
+    name: Linux Arch (x64 / AMD64 - .pkg.tar.zst)
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install Arch build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git rust cargo nodejs npm pkgconf \
+            webkit2gtk-4.1 gtk3 libayatana-appindicator openssl
+          useradd -m builder
+      - uses: actions/checkout@v4
+      - name: Build Arch package via makepkg
+        run: |
+          chown -R builder:builder .
+          su - builder -c "cd $PWD/packaging/arch && POSTBEAN_REPO_ROOT=$PWD makepkg -sf --noconfirm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postbean-linux-arch-x64
+          path: packaging/arch/*.pkg.tar.zst
+
+  build-macos:
+    name: macOS (${{ matrix.target }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - name: Build macOS .app and .dmg
+        run: |
+          npm run tauri build -- --target ${{ matrix.target }} --bundles app
+          STAGE=$(mktemp -d)
+          cp -R "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Postbean.app" "$STAGE/"
+          ln -s /Applications "$STAGE/Applications"
+          mkdir -p "src-tauri/target/${{ matrix.target }}/release/bundle/dmg"
+          ARCH_LABEL=$([ "${{ matrix.target }}" = "aarch64-apple-darwin" ] && echo "aarch64" || echo "x64")
+          hdiutil create -volname "Postbean" -srcfolder "$STAGE" -ov -format UDZO \
+            "src-tauri/target/${{ matrix.target }}/release/bundle/dmg/Postbean_${ARCH_LABEL}.dmg"
+          rm -rf "$STAGE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postbean-macos-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - build-windows-x64
+      - build-linux-debian-x64
+      - build-linux-fedora-x64
+      - build-linux-arch-x64
+      - build-macos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: raw-artifacts
+
+      - name: Flatten release assets & generate SHA256SUMS
+        run: |
+          mkdir -p release-assets
+          find raw-artifacts -type f \( \
+            -name "*.exe" -o -name "*.msi" -o \
+            -name "*.deb" -o -name "*.AppImage" -o \
+            -name "*.rpm" -o -name "*.pkg.tar.zst" -o \
+            -name "*.dmg" \
+          \) -exec cp {} release-assets/ \;
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

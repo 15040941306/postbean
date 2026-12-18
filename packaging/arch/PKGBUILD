@@ -1,0 +1,54 @@
+# Maintainer: Postbean Team
+pkgname=postbean
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Local offline Postman-compatible API client built with Rust and Tauri 2"
+arch=('x86_64' 'aarch64')
+url="https://github.com/postbean/postbean"
+license=('MIT')
+depends=(
+  'webkit2gtk-4.1'
+  'gtk3'
+  'libayatana-appindicator'
+  'openssl'
+)
+makedepends=(
+  'rust'
+  'cargo'
+  'nodejs'
+  'npm'
+  'pkgconf'
+)
+options=('!lto')
+
+# Build directly from the repository root when invoked via:
+#   cd packaging/arch && makepkg -sf
+_repo_root="${POSTBEAN_REPO_ROOT:-$PWD/../..}"
+
+build() {
+  cd "$_repo_root"
+  npm ci --no-audit --no-fund
+  npm run build
+  cargo build --release --manifest-path src-tauri/Cargo.toml
+}
+
+package() {
+  cd "$_repo_root"
+
+  # Binary
+  install -Dm755 "src-tauri/target/release/postbean" "$pkgdir/usr/bin/postbean"
+
+  # Desktop entry
+  install -Dm644 "packaging/arch/postbean.desktop" \
+    "$pkgdir/usr/share/applications/postbean.desktop"
+
+  # Hicolor icons
+  install -Dm644 "src-tauri/icons/32x32.png" \
+    "$pkgdir/usr/share/icons/hicolor/32x32/apps/postbean.png"
+  install -Dm644 "src-tauri/icons/128x128.png" \
+    "$pkgdir/usr/share/icons/hicolor/128x128/apps/postbean.png"
+  install -Dm644 "src-tauri/icons/128x128@2x.png" \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/postbean.png"
+  install -Dm644 "src-tauri/icons/icon.png" \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps/postbean.png"
+}
