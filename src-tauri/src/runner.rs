@@ -66,8 +66,9 @@ pub async fn execute_collection_run(
             );
             let stored_cookies = workspace.cookies.clone();
             let ssl_verify = workspace.settings.ssl_verification;
+            let default_protocol = workspace.settings.default_protocol.clone();
 
-            match execute_request(req, &vars, &stored_cookies, ssl_verify).await {
+            match execute_request(req, &vars, &stored_cookies, ssl_verify, &default_protocol).await {
                 Ok((resp, captured_cookies)) => {
                     if !captured_cookies.is_empty() {
                         merge_cookies(&mut workspace.cookies, &captured_cookies);

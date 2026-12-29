@@ -262,6 +262,9 @@ pub struct AppSettings {
     /// "horizontal" | "vertical"
     #[serde(default = "default_layout")]
     pub layout: String,
+    /// "https" | "http"
+    #[serde(default = "default_protocol")]
+    pub default_protocol: String,
     #[serde(default = "default_true")]
     pub ssl_verification: bool,
     #[serde(default = "default_timeout_ms")]
@@ -282,6 +285,10 @@ fn default_layout() -> String {
     "vertical".to_string()
 }
 
+fn default_protocol() -> String {
+    "https".to_string()
+}
+
 fn default_font_size() -> u8 {
     13
 }
@@ -292,6 +299,7 @@ impl Default for AppSettings {
             theme: "dark".to_string(),
             accent_color: "#ff6c37".to_string(),
             layout: "vertical".to_string(),
+            default_protocol: default_protocol(),
             ssl_verification: true,
             request_timeout_ms: 30_000,
             editor_font_size: 13,
@@ -432,3 +440,31 @@ pub struct ImportResult {
     pub environment: Option<Environment>,
     pub request: Option<ApiRequest>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_app_settings_default_protocol_backward_compat() {
+        let legacy_json = r##"{
+            "theme": "dark",
+            "accentColor": "#ff6c37",
+            "layout": "vertical",
+            "sslVerification": true,
+            "requestTimeoutMs": 30000,
+            "editorFontSize": 13
+        }"##;
+        let parsed: AppSettings = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(parsed.default_protocol, "https");
+
+        let http_json = r#"{
+            "theme": "light",
+            "defaultProtocol": "http"
+        }"#;
+        let parsed_http: AppSettings = serde_json::from_str(http_json).unwrap();
+        assert_eq!(parsed_http.default_protocol, "http");
+        assert_eq!(parsed_http.theme, "light");
+    }
+}
+

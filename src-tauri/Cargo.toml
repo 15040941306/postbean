@@ -1,6 +1,6 @@
 [package]
 name = "postbean"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local offline Postman-compatible API client rewritten in Rust"
 authors = ["Postbean"]
 edition = "2021"

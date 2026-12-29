@@ -12,18 +12,48 @@ use std::str::FromStr;
 use std::time::{Duration, Instant};
 use url::Url;
 
+pub fn has_url_scheme(url: &str) -> bool {
+    let Some(idx) = url.find("://") else {
+        return false;
+    };
+    let scheme = &url[..idx];
+    let mut chars = scheme.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
+pub fn normalize_default_protocol(protocol: &str) -> &'static str {
+    if protocol.trim().eq_ignore_ascii_case("http") {
+        "http"
+    } else {
+        "https"
+    }
+}
+
+pub fn apply_default_protocol(raw_url: &str, default_protocol: &str) -> String {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty() || has_url_scheme(trimmed) {
+        return trimmed.to_string();
+    }
+    let proto = normalize_default_protocol(default_protocol);
+    let without_slashes = trimmed.strip_prefix("//").unwrap_or(trimmed);
+    format!("{}://{}", proto, without_slashes)
+}
+
 pub async fn execute_request(
     req: &ApiRequest,
     vars: &HashMap<String, String>,
     stored_cookies: &[CookieItem],
     global_ssl_verify: bool,
+    default_protocol: &str,
 ) -> Result<(HttpResponseData, Vec<CookieItem>), String> {
-    let mut raw_url = interpolate(&req.url, vars).trim().to_string();
+    let interpolated_url = interpolate(&req.url, vars);
+    let raw_url = apply_default_protocol(&interpolated_url, default_protocol);
     if raw_url.is_empty() {
         return Err("Request URL is empty.".to_string());
-    }
-    if !raw_url.contains("://") {
-        raw_url = format!("https://{}", raw_url);
     }
 
     let mut parsed_url = Url::parse(&raw_url).map_err(|e| format!("Invalid URL '{}': {}", raw_url, e))?;
@@ -66,7 +96,7 @@ pub async fn execute_request(
     // Default Postman-like headers
     header_map.insert(
         HeaderName::from_static("user-agent"),
-        HeaderValue::from_static("PostbeanRuntime/0.1.0"),
+        HeaderValue::from_static("PostbeanRuntime/0.1.1"),
     );
     header_map.insert(
         HeaderName::from_static("accept"),
@@ -292,3 +322,62 @@ pub async fn execute_request(
 
     Ok((data, captured_cookies))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_apply_default_protocol_http_and_https() {
+        assert_eq!(
+            apply_default_protocol("api.example.com/v1", "https"),
+            "https://api.example.com/v1"
+        );
+        assert_eq!(
+            apply_default_protocol("api.example.com/v1", "http"),
+            "http://api.example.com/v1"
+        );
+        assert_eq!(
+            apply_default_protocol("localhost:8080/health", "http"),
+            "http://localhost:8080/health"
+        );
+        assert_eq!(
+            apply_default_protocol("localhost:8080/health", "https"),
+            "https://localhost:8080/health"
+        );
+    }
+
+    #[test]
+    fn test_apply_default_protocol_preserves_explicit_scheme() {
+        assert_eq!(
+            apply_default_protocol("http://example.com", "https"),
+            "http://example.com"
+        );
+        assert_eq!(
+            apply_default_protocol("https://example.com", "http"),
+            "https://example.com"
+        );
+        assert_eq!(
+            apply_default_protocol("HTTP://localhost:3000", "https"),
+            "HTTP://localhost:3000"
+        );
+    }
+
+    #[test]
+    fn test_apply_default_protocol_edge_cases() {
+        assert_eq!(
+            apply_default_protocol("localhost:3000/cb?next=https://other.com", "http"),
+            "http://localhost:3000/cb?next=https://other.com"
+        );
+        assert_eq!(
+            apply_default_protocol("//api.example.com/items", "http"),
+            "http://api.example.com/items"
+        );
+        assert_eq!(apply_default_protocol("   ", "http"), "");
+        assert_eq!(
+            apply_default_protocol("example.com", "invalid"),
+            "https://example.com"
+        );
+    }
+}
+

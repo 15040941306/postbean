@@ -1,3 +1,4 @@
+use crate::http_client::{apply_default_protocol, has_url_scheme, normalize_default_protocol};
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
@@ -44,14 +45,31 @@ fn emit_event(app: &AppHandle, payload: RealtimeEventPayload) {
     let _ = app.emit("realtime-event", payload);
 }
 
+fn apply_ws_default_protocol(raw_url: &str, default_protocol: &str) -> String {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty() || has_url_scheme(trimmed) {
+        return trimmed.to_string();
+    }
+    let scheme = if normalize_default_protocol(default_protocol) == "http" {
+        "ws"
+    } else {
+        "wss"
+    };
+    let without_slashes = trimmed.strip_prefix("//").unwrap_or(trimmed);
+    format!("{}://{}", scheme, without_slashes)
+}
+
 pub async fn ws_connect(
     session_id: String,
     url: String,
     headers: Vec<(String, String)>,
+    default_protocol: &str,
     manager: &RealtimeManager,
     app: AppHandle,
 ) -> Result<(), String> {
     ws_disconnect(&session_id, manager);
+
+    let url = apply_ws_default_protocol(&url, default_protocol);
 
     let mut req = url
         .as_str()
@@ -194,10 +212,13 @@ pub async fn sse_connect(
     session_id: String,
     url: String,
     headers: Vec<(String, String)>,
+    default_protocol: &str,
     manager: &RealtimeManager,
     app: AppHandle,
 ) -> Result<(), String> {
     sse_disconnect(&session_id, manager);
+
+    let url = apply_default_protocol(&url, default_protocol);
 
     let client = reqwest::Client::new();
     let mut req = client.get(&url).header("Accept", "text/event-stream");
@@ -287,3 +308,29 @@ pub fn sse_disconnect(session_id: &str, manager: &RealtimeManager) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_apply_ws_default_protocol() {
+        assert_eq!(
+            apply_ws_default_protocol("localhost:8080/ws", "http"),
+            "ws://localhost:8080/ws"
+        );
+        assert_eq!(
+            apply_ws_default_protocol("echo.websocket.org", "https"),
+            "wss://echo.websocket.org"
+        );
+        assert_eq!(
+            apply_ws_default_protocol("ws://localhost:8080/ws", "https"),
+            "ws://localhost:8080/ws"
+        );
+        assert_eq!(
+            apply_ws_default_protocol("wss://echo.websocket.org", "http"),
+            "wss://echo.websocket.org"
+        );
+    }
+}
+

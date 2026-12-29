@@ -47,8 +47,9 @@ export const RequestPane: React.FC<{
   loading: boolean;
   dirty: boolean;
 }> = ({ request, loading, dirty }) => {
-  const { updateActiveRequest, saveActiveRequest, sendActiveRequest, showToast } =
+  const { workspace, updateActiveRequest, saveActiveRequest, sendActiveRequest, showToast } =
     useAppStore();
+  const defaultProtocol = workspace.settings.defaultProtocol || "https";
 
   const [subTab, setSubTab] = useState<
     "params" | "auth" | "headers" | "body" | "scripts" | "settings"
@@ -140,7 +141,7 @@ export const RequestPane: React.FC<{
                 sendActiveRequest();
               }
             }}
-            placeholder="Enter URL or paste text (supports {{variables}})"
+            placeholder={`Enter URL (default: ${defaultProtocol}://, supports {{variables}})`}
           />
         </div>
         <button
@@ -400,7 +401,7 @@ export const RequestPane: React.FC<{
                   <tr>
                     <td className="kv-check-cell">✓</td>
                     <td style={{ padding: "0 8px", width: "28%" }}>User-Agent</td>
-                    <td style={{ padding: "0 8px", width: "36%" }}>PostbeanRuntime/0.1.0</td>
+                    <td style={{ padding: "0 8px", width: "36%" }}>PostbeanRuntime/0.1.1</td>
                     <td style={{ padding: "0 8px", color: "var(--text-muted)" }}>Auto-generated</td>
                   </tr>
                   <tr>

@@ -114,6 +114,7 @@ export interface AppSettings {
   theme: "dark" | "light";
   accentColor: string;
   layout: "vertical" | "horizontal";
+  defaultProtocol: "http" | "https";
   sslVerification: boolean;
   requestTimeoutMs: number;
   editorFontSize: number;

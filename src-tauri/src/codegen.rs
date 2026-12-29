@@ -1,3 +1,4 @@
+use crate::http_client::{apply_default_protocol, normalize_default_protocol};
 use crate::models::{ApiRequest, AuthConfig};
 use crate::variables::interpolate;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -79,11 +80,12 @@ fn resolved_headers(req: &ApiRequest, vars: &HashMap<String, String>) -> Vec<(St
     headers
 }
 
-fn resolved_url(req: &ApiRequest, vars: &HashMap<String, String>) -> String {
-    let mut url = interpolate(&req.url, vars);
-    if !url.contains("://") && !url.is_empty() {
-        url = format!("https://{}", url);
-    }
+fn resolved_url(
+    req: &ApiRequest,
+    vars: &HashMap<String, String>,
+    default_protocol: &str,
+) -> String {
+    let mut url = apply_default_protocol(&interpolate(&req.url, vars), default_protocol);
     if let AuthConfig::ApiKey { key, value, add_to } = &req.auth {
         if add_to == "query" && !key.is_empty() {
             let sep = if url.contains('?') { '&' } else { '?' };
@@ -149,7 +151,7 @@ fn content_type_of(headers: &[(String, String)]) -> String {
         .unwrap_or_else(|| "application/json".to_string())
 }
 
-fn split_url_parts(url_str: &str) -> (String, String, u16, String) {
+fn split_url_parts(url_str: &str, default_protocol: &str) -> (String, String, u16, String) {
     if let Ok(u) = Url::parse(url_str) {
         let scheme = u.scheme().to_string();
         let host = u.host_str().unwrap_or("localhost").to_string();
@@ -161,7 +163,9 @@ fn split_url_parts(url_str: &str) -> (String, String, u16, String) {
         }
         (scheme, host, port, path)
     } else {
-        ("https".to_string(), "example.com".to_string(), 443, "/".to_string())
+        let proto = normalize_default_protocol(default_protocol);
+        let default_port = if proto == "https" { 443 } else { 80 };
+        (proto.to_string(), "example.com".to_string(), default_port, "/".to_string())
     }
 }
 
@@ -169,8 +173,9 @@ pub fn generate_code(
     req: &ApiRequest,
     language: &str,
     vars: &HashMap<String, String>,
+    default_protocol: &str,
 ) -> String {
-    let url = resolved_url(req, vars);
+    let url = resolved_url(req, vars, default_protocol);
     let headers = resolved_headers(req, vars);
     let body = resolved_body(req, vars);
     let method = req.method.to_uppercase();
@@ -215,7 +220,7 @@ pub fn generate_code(
         }
 
         "http" => {
-            let (_, host, _, path) = split_url_parts(&url);
+            let (_, host, _, path) = split_url_parts(&url, default_protocol);
             let mut out = format!("{} {} HTTP/1.1\nHost: {}\n", method, path, host);
             for (k, v) in &headers {
                 out.push_str(&format!("{}: {}\n", k, v));
@@ -309,7 +314,7 @@ pub fn generate_code(
         }
 
         "nodejs-native" => {
-            let (scheme, host, port, path) = split_url_parts(&url);
+            let (scheme, host, port, path) = split_url_parts(&url, default_protocol);
             let mod_name = if scheme == "https" { "https" } else { "http" };
             let mut code = format!(
                 "const {} = require('{}');\n\nconst options = {{\n  method: '{}',\n  hostname: '{}',\n  port: {},\n  path: '{}',\n  headers: {{\n",
@@ -383,7 +388,7 @@ pub fn generate_code(
         }
 
         "python-http-client" => {
-            let (scheme, host, port, path) = split_url_parts(&url);
+            let (scheme, host, port, path) = split_url_parts(&url, default_protocol);
             let conn_cls = if scheme == "https" { "HTTPSConnection" } else { "HTTPConnection" };
             let mut code = format!(
                 "import http.client\n\nconn = http.client.{}(\"{}\", {})\nheaders = {{\n",
@@ -831,7 +836,7 @@ pub fn generate_code(
             code
         }
 
-        _ => generate_code(req, "curl", vars),
+        _ => generate_code(req, "curl", vars, default_protocol),
     }
 }
 
@@ -883,9 +888,40 @@ mod tests {
             "shell-httpie",
             "powershell-restmethod",
         ] {
-            let out = generate_code(&req, lang, &vars);
+            let out = generate_code(&req, lang, &vars, "https");
             assert!(out.contains("api.example.com"), "failed for {}", lang);
             assert!(out.contains("tok123"), "missing bearer token for {}", lang);
         }
+    }
+
+    #[test]
+    fn test_generate_code_respects_default_protocol() {
+        let req = ApiRequest {
+            id: "2".into(),
+            name: "Local".into(),
+            method: "GET".into(),
+            url: "localhost:8080/api/ping".into(),
+            params: vec![],
+            headers: vec![],
+            auth: AuthConfig::None,
+            body: BodyConfig::default(),
+            pre_request_script: String::new(),
+            post_response_script: String::new(),
+            settings: RequestSettings::default(),
+            description: String::new(),
+        };
+        let vars = HashMap::new();
+
+        let curl_http = generate_code(&req, "curl", &vars, "http");
+        assert!(curl_http.contains("'http://localhost:8080/api/ping'"));
+
+        let curl_https = generate_code(&req, "curl", &vars, "https");
+        assert!(curl_https.contains("'https://localhost:8080/api/ping'"));
+
+        let node_http = generate_code(&req, "nodejs-native", &vars, "http");
+        assert!(node_http.contains("require('http')"));
+
+        let node_https = generate_code(&req, "nodejs-native", &vars, "https");
+        assert!(node_https.contains("require('https')"));
     }
 }

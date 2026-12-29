@@ -291,6 +291,24 @@ export const SettingsModal: React.FC = () => {
               <option value="horizontal">Left / Right Split</option>
             </select>
           </label>
+          <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span>Default Protocol</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                Used when a URL does not specify http:// or https://
+              </span>
+            </div>
+            <select
+              className="env-select"
+              value={s.defaultProtocol || "https"}
+              onChange={(e) =>
+                updateSettings({ defaultProtocol: e.target.value as "http" | "https" })
+              }
+            >
+              <option value="https">HTTPS (https://)</option>
+              <option value="http">HTTP (http://)</option>
+            </select>
+          </label>
           <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span>Global SSL Certificate Verification</span>
             <input
@@ -346,11 +364,20 @@ export const CodeDrawer: React.FC = () => {
       activeReq,
       lang,
       workspace.activeEnvironmentId,
-      col?.variables || []
+      col?.variables || [],
+      workspace.settings.defaultProtocol || "https"
     )
       .then(setSnippet)
       .catch((e) => setSnippet(`// Error: ${String(e)}`));
-  }, [codeDrawerOpen, activeReq, lang, workspace.activeEnvironmentId, workspace.collections, activeTab]);
+  }, [
+    codeDrawerOpen,
+    activeReq,
+    lang,
+    workspace.activeEnvironmentId,
+    workspace.collections,
+    workspace.settings.defaultProtocol,
+    activeTab,
+  ]);
 
   if (!codeDrawerOpen) return null;
 

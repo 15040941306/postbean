@@ -137,6 +137,7 @@ const defaultWorkspace: WorkspaceData = {
     theme: "dark",
     accentColor: "#ff6c37",
     layout: "vertical",
+    defaultProtocol: "https",
     sslVerification: true,
     requestTimeoutMs: 30000,
     editorFontSize: 13,
@@ -227,6 +228,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const ws = await apiGetWorkspace();
       if (!ws.mockServers) ws.mockServers = [];
       if (!ws.settings.accentColor) ws.settings.accentColor = "#ff6c37";
+      if (!ws.settings.defaultProtocol) ws.settings.defaultProtocol = "https";
       const runningMocks = await apiListRunningMocks().catch(() => ({}));
       document.documentElement.setAttribute("data-theme", ws.settings.theme || "dark");
       applyAccentColor(ws.settings.accentColor);
@@ -912,6 +914,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   refreshWorkspace: async () => {
     const fresh = await apiGetWorkspace();
     if (!fresh.mockServers) fresh.mockServers = [];
+    if (!fresh.settings.defaultProtocol) fresh.settings.defaultProtocol = "https";
     set({ workspace: fresh });
   },
 

@@ -82,7 +82,7 @@ async fn send_http_request(
     }
 
     // 2. Build interpolated variable map and execute HTTP request
-    let (vars, stored_cookies, global_ssl_verify) = {
+    let (vars, stored_cookies, global_ssl_verify, default_protocol) = {
         let guard = state
             .workspace
             .lock()
@@ -92,12 +92,22 @@ async fn send_http_request(
             payload.active_environment_id.as_deref(),
             &payload.collection_variables,
         );
-        (vars, guard.cookies.clone(), guard.settings.ssl_verification)
+        (
+            vars,
+            guard.cookies.clone(),
+            guard.settings.ssl_verification,
+            guard.settings.default_protocol.clone(),
+        )
     };
 
-    let (mut response, captured_cookies) =
-        http_client::execute_request(&payload.request, &vars, &stored_cookies, global_ssl_verify)
-            .await?;
+    let (mut response, captured_cookies) = http_client::execute_request(
+        &payload.request,
+        &vars,
+        &stored_cookies,
+        global_ssl_verify,
+        &default_protocol,
+    )
+    .await?;
 
     // 3. Run Post-response script, merge cookies, append history, and persist workspace
     {
@@ -183,9 +193,17 @@ async fn ws_connect(
     url: String,
     headers: Vec<(String, String)>,
     rt: State<'_, RealtimeManager>,
+    state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), String> {
-    realtime::ws_connect(session_id, url, headers, &rt, app).await
+    let default_protocol = {
+        let guard = state
+            .workspace
+            .lock()
+            .map_err(|_| "Workspace state lock poisoned".to_string())?;
+        guard.settings.default_protocol.clone()
+    };
+    realtime::ws_connect(session_id, url, headers, &default_protocol, &rt, app).await
 }
 
 #[tauri::command]
@@ -209,9 +227,17 @@ async fn sse_connect(
     url: String,
     headers: Vec<(String, String)>,
     rt: State<'_, RealtimeManager>,
+    state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), String> {
-    realtime::sse_connect(session_id, url, headers, &rt, app).await
+    let default_protocol = {
+        let guard = state
+            .workspace
+            .lock()
+            .map_err(|_| "Workspace state lock poisoned".to_string())?;
+        guard.settings.default_protocol.clone()
+    };
+    realtime::sse_connect(session_id, url, headers, &default_protocol, &rt, app).await
 }
 
 #[tauri::command]
@@ -259,6 +285,7 @@ fn generate_code_snippet(
     language: String,
     active_environment_id: Option<String>,
     collection_variables: Vec<EnvVariable>,
+    default_protocol: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let guard = state
@@ -270,7 +297,8 @@ fn generate_code_snippet(
         active_environment_id.as_deref(),
         &collection_variables,
     );
-    Ok(codegen::generate_code(&request, &language, &vars))
+    let protocol = default_protocol.unwrap_or_else(|| guard.settings.default_protocol.clone());
+    Ok(codegen::generate_code(&request, &language, &vars, &protocol))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

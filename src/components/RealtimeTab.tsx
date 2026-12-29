@@ -9,6 +9,7 @@ import {
   apiWsSend,
   isTauriRuntime,
 } from "../api/tauri";
+import { useAppStore } from "../store/useAppStore";
 import { type KeyValue, type RealtimeEventPayload } from "../types";
 import { KeyValueTable } from "./KeyValueTable";
 
@@ -16,6 +17,7 @@ export const RealtimeTab: React.FC<{
   protocol: "ws" | "sse";
   sessionId: string;
 }> = ({ protocol, sessionId }) => {
+  const defaultProtocol = useAppStore((s) => s.workspace.settings.defaultProtocol || "https");
   const [url, setUrl] = useState(
     protocol === "ws" ? "wss://echo.websocket.org" : "https://sse.dev/test"
   );
@@ -107,7 +109,11 @@ export const RealtimeTab: React.FC<{
             className="url-input"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder={protocol === "ws" ? "wss://..." : "https://.../events"}
+            placeholder={
+              protocol === "ws"
+                ? `${defaultProtocol === "http" ? "ws" : "wss"}://...`
+                : `${defaultProtocol}://.../events`
+            }
           />
         </div>
         <button

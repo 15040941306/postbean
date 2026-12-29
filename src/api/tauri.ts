@@ -18,7 +18,13 @@ export function isTauriRuntime(): boolean {
 export async function apiGetWorkspace(): Promise<WorkspaceData> {
   if (!isTauriRuntime()) {
     const raw = localStorage.getItem("postbean_workspace");
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw) as WorkspaceData;
+      if (parsed.settings && !parsed.settings.defaultProtocol) {
+        parsed.settings.defaultProtocol = "https";
+      }
+      return parsed;
+    }
     return {
       collections: [],
       environments: [],
@@ -31,6 +37,7 @@ export async function apiGetWorkspace(): Promise<WorkspaceData> {
         theme: "dark",
         accentColor: "#ff6c37",
         layout: "vertical",
+        defaultProtocol: "https",
         sslVerification: true,
         requestTimeoutMs: 30000,
         editorFontSize: 13,
@@ -131,15 +138,20 @@ export async function apiGenerateCode(
   request: ApiRequest,
   language: string,
   activeEnvironmentId: string | null,
-  collectionVariables: EnvVariable[]
+  collectionVariables: EnvVariable[],
+  defaultProtocol: "http" | "https" = "https"
 ): Promise<string> {
   if (!isTauriRuntime()) {
-    return `curl --request ${request.method} '${request.url}'`;
+    const trimmed = request.url.trim();
+    const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed);
+    const url = !trimmed || hasScheme ? trimmed : `${defaultProtocol}://${trimmed.replace(/^\/\//, "")}`;
+    return `curl --request ${request.method} '${url}'`;
   }
   return invoke<string>("generate_code_snippet", {
     request,
     language,
     activeEnvironmentId,
     collectionVariables,
+    defaultProtocol,
   });
 }
